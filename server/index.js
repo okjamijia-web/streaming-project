@@ -8,6 +8,7 @@ const stremio = require("./stremio");
 const app = express();
 const PORT = process.env.PORT || 5050;
 
+app.set("trust proxy", 1);
 app.use(cors());
 app.use(express.json());
 
@@ -25,7 +26,7 @@ const fail = (res, msg, err) => {
 // Serve static frontend files
 app.use(express.static(path.join(__dirname, "../public")));
 
-// API: Catalog & Rows
+// API: Catalog & Rows (English Audio Filtered)
 app.get("/api/catalog", async (req, res) => {
   try {
     const forceRefresh = req.query.refresh === "true";
@@ -36,7 +37,7 @@ app.get("/api/catalog", async (req, res) => {
   }
 });
 
-// API: Genre / Category Catalog
+// API: Genre / Category Catalog (English Audio Filtered)
 app.get("/api/genre/:genre", async (req, res) => {
   try {
     const data = await tmdb.getGenreCatalog(req.params.genre);
@@ -58,7 +59,7 @@ app.get("/api/detail/:id", async (req, res) => {
   }
 });
 
-// API: Search
+// API: Search (English Audio Filtered)
 app.get("/api/search", async (req, res) => {
   try {
     const results = await tmdb.search(req.query.q);
@@ -68,20 +69,48 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// API: Stremio Streams Resolver
+// API: Stremio Streams & Indonesian Subtitle Resolver
 app.get("/api/stream/:type/:id", async (req, res) => {
   try {
     const season = parseInt(req.query.season) || 1;
     const episode = parseInt(req.query.episode) || 1;
-    const streams = await stremio.resolveStreams(req.params.type, req.params.id, season, episode);
+    const host = req.get("host");
+    const originBase = host ? `${req.protocol}://${host}` : "";
+    const streams = await stremio.resolveStreams(req.params.type, req.params.id, season, episode, originBase);
     res.json(streams);
   } catch (err) {
     fail(res, "Failed to resolve stream", err);
   }
 });
 
-// API: Subtitles (WebVTT)
+// API: Real Indonesian Subtitles (OpenSubtitles v3 -> WebVTT / SRT)
+app.get("/api/subtitles/:type/:id", async (req, res) => {
+  try {
+    const season = parseInt(req.query.season) || 1;
+    const episode = parseInt(req.query.episode) || 1;
+    const index = Math.max(0, parseInt(req.query.index) || 0);
+    const format = req.query.format === "srt" ? "srt" : "vtt";
+
+    const sub = await stremio.fetchSubtitleContent(req.params.type, req.params.id, season, episode, index, format);
+    if (!sub) {
+      return res.status(404).json({ error: "Indonesian subtitle not found" });
+    }
+
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Content-Type", format === "srt" ? "application/x-subrip; charset=utf-8" : "text/vtt; charset=utf-8");
+    if (req.query.download === "1") {
+      const safeName = `${req.params.id}-id.${format}`;
+      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+    }
+    res.send(sub.content);
+  } catch (err) {
+    fail(res, "Failed to fetch subtitle", err);
+  }
+});
+
+// API: Fallback Subtitles (WebVTT)
 app.get("/api/subtitles/:lang", (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "text/vtt; charset=utf-8");
   res.send(stremio.getVttSubtitle(req.params.lang === "id" ? "id" : "en"));
 });
@@ -105,8 +134,3 @@ if (require.main === module) {
 }
 
 module.exports = app;
-
-
-
-
-

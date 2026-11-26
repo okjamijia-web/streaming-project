@@ -35,7 +35,8 @@ Aplikasi ini dapat dijalankan secara mandiri secara lokal dengan Node.js maupun 
 - 📺 **Penjelajah Serial TV & Episode Picker:** Dukungan deteksi otomatis film vs serial, lengkap dengan pemilih season, deskripsi tiap episode, dan thumbnail preview.
 - 🔖 **Daftar Saya (My List / Watchlist):** Simpan film & serial favorit Anda ke penyimpanan browser lokal (*LocalStorage*) tanpa perlu registrasi akun.
 - 🔍 **Pencarian Cepat (Instant Debounce Search):** Cari judul apa pun dari katalog global Cinemeta dan TMDb dalam hitungan milidetik.
-- ⚡ **Multi-Provider Streaming Resolver:** Mendukung resolver otomatis ID IMDb/TMDb ke berbagai server pemutar (VidLink HD/4K, MultiEmbed, AutoEmbed) serta tautan langsung aplikasi desktop Stremio.
+- ⚡ **Multi-Provider Streaming Bebas Iklan (Khusus Audio English & Sub Indo):** Katalog difilter khusus tayangan berbahasa asli Inggris melalui **Cinemeta + Wikidata SPARQL**, dipadukan dengan resolver **EmbedWave** (`nxsha`, `cinesrc`, `videasy`) dan **VidLink** (dengan injeksi subtitle Indonesia otomatis via **OpenSubtitles v3**).
+- 💬 **Subtitle Indonesia Real-Time (OpenSubtitles v3):** Mengambil file subtitle Bahasa Indonesia asli tanpa API key, dilengkapi konverter SRT → WebVTT otomatis dan opsi unduh `.srt` langsung dari player.
 - 🛡️ **Adblocker Ready:** Optimal digunakan bersama peramban berbasis pemblokir iklan (seperti Brave Browser atau ekstensi uBlock Origin) untuk pengalaman menonton tanpa gangguan iklan.
 - 📱 **Desain Sepenuhnya Responsif:** Tampilan navbar, billboard, modal detail, dan pemutar video yang disesuaikan untuk layar smartphone maupun monitor layar lebar.
 
@@ -125,8 +126,9 @@ Server Express menyediakan beberapa endpoint REST API yang digunakan oleh antarm
 | `/api/genre/:genre` | `GET` | `:genre` (*Adventure, Action, dll.*) | Mengambil katalog film & serial khusus genre tertentu |
 | `/api/detail/:id` | `GET` | `:id` (IMDb/TMDb ID), `type=movie|series` | Mengambil data lengkap sinopsis, rating, cast, season, dan daftar episode |
 | `/api/search` | `GET` | `q=:kata_kunci` | Melakukan pencarian judul film atau serial secara real-time |
-| `/api/stream/:type/:id` | `GET` | `:type`, `:id`, `season=1`, `episode=1` | Menyediakan URL stream multi-provider (VidLink, AutoEmbed, MultiEmbed) |
-| `/api/subtitles/:lang` | `GET` | `:lang` (`id` / `en`) | Menyediakan file subtitle WebVTT |
+| `/api/stream/:type/:id` | `GET` | `:type`, `:id`, `season=1`, `episode=1` | Menyediakan URL stream bebas iklan (EmbedWave, VidLink) + daftar track Subtitle Indonesia (OpenSubtitles v3) |
+| `/api/subtitles/:type/:id` | `GET` | `:type`, `:id`, `season`, `episode`, `index`, `format=vtt\|srt` | Mengambil dan mengonversi subtitle Bahasa Indonesia asli dari OpenSubtitles v3 ke WebVTT / SRT |
+| `/api/subtitles/:lang` | `GET` | `:lang` (`id` / `en`) | Subtitle fallback WebVTT |
 
 ---
 

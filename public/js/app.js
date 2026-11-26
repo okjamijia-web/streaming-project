@@ -78,6 +78,8 @@ class NetflixApp {
     this.modalRating = document.getElementById("modalRating");
     this.modalDuration = document.getElementById("modalDuration");
     this.modalQuality = document.getElementById("modalQuality");
+    this.modalAudioBadge = document.getElementById("modalAudioBadge");
+    this.modalSubBadge = document.getElementById("modalSubBadge");
     this.modalPlatform = document.getElementById("modalPlatform");
     this.modalOverview = document.getElementById("modalOverview");
     this.modalCast = document.getElementById("modalCast");
@@ -96,6 +98,12 @@ class NetflixApp {
     this.embedPlayer = document.getElementById("embedPlayer");
     this.videoElement = document.getElementById("videoElement");
     this.playerTitle = document.getElementById("playerTitle");
+    this.playerAudioBadge = document.getElementById("playerAudioBadge");
+    this.playerSubBadge = document.getElementById("playerSubBadge");
+    this.indoSubWrapper = document.getElementById("indoSubWrapper");
+    this.indoSubSelect = document.getElementById("indoSubSelect");
+    this.downloadSubBtn = document.getElementById("downloadSubBtn");
+    this.selectedSubIndex = 0;
     this.currentServerLabel = document.getElementById("currentServerLabel");
     this.serverSelect = document.getElementById("serverSelect");
     this.playerBackBtn = document.getElementById("playerBackBtn");
@@ -286,6 +294,9 @@ class NetflixApp {
     // Player Events
     this.playerBackBtn.addEventListener("click", () => this.closePlayer());
     this.serverSelect.addEventListener("change", (e) => this.switchServer(e.target.value));
+    if (this.indoSubSelect) {
+      this.indoSubSelect.addEventListener("change", (e) => this.handleIndoSubChange(parseInt(e.target.value) || 0));
+    }
 
     this.playPauseBtn.addEventListener("click", () => this.togglePlayPause());
     this.videoElement.addEventListener("click", () => this.togglePlayPause());
@@ -840,6 +851,12 @@ class NetflixApp {
       this.modalRating.textContent = item.rating;
       this.modalDuration.textContent = item.duration;
       this.modalQuality.textContent = item.quality || "4K Ultra HD";
+      if (this.modalAudioBadge) {
+        this.modalAudioBadge.textContent = item.audioLanguage === "Non-English" ? "Audio Non-EN" : "EN Audio";
+      }
+      if (this.modalSubBadge) {
+        this.modalSubBadge.textContent = "Sub Indo Ready";
+      }
       if (this.modalPlatform) {
         if (item.platform) {
           this.modalPlatform.textContent = item.platform;
@@ -945,6 +962,7 @@ class NetflixApp {
   async openPlayer(item, season = 1, episode = 1) {
     if (!item) return;
     this.saveHistory(item, season, episode);
+    this.selectedSubIndex = 0;
     this.playerTitle.textContent = item.type === "series" ? `${item.title} - S${season}E${episode}` : item.title;
     this.videoPlayerOverlay.classList.remove("hidden");
     this.playerLoader.classList.remove("hidden");
@@ -954,16 +972,54 @@ class NetflixApp {
       const res = await fetch(`/api/stream/${encodeURIComponent(item.type || "movie")}/${encodeURIComponent(item.id)}?season=${season}&episode=${episode}`);
       this.streamsData = await res.json();
 
+      const subs = Array.isArray(this.streamsData.subtitles) ? this.streamsData.subtitles : [];
+      if (this.playerAudioBadge) {
+        this.playerAudioBadge.textContent = `${this.streamsData.audioLanguage || "English"} Audio`;
+      }
+      if (this.playerSubBadge) {
+        this.playerSubBadge.textContent = subs.length > 0
+          ? `Sub Indo (${subs.length} Track)`
+          : "Sub Indo (Player Built-in)";
+      }
+
+      if (this.indoSubWrapper && this.indoSubSelect && this.downloadSubBtn) {
+        if (subs.length > 0) {
+          this.indoSubSelect.innerHTML = subs.map((s, idx) => `
+            <option value="${esc(idx)}" class="bg-[#181818]">Sub Indo #${idx + 1} · ${esc(s.label)}</option>
+          `).join("");
+          this.downloadSubBtn.href = `${subs[0].srtUrl}&download=1`;
+          this.indoSubWrapper.classList.remove("hidden");
+        } else {
+          this.indoSubSelect.innerHTML = "";
+          this.indoSubWrapper.classList.add("hidden");
+        }
+      }
+
       // Populate Server Select
       this.serverSelect.innerHTML = this.streamsData.streams.map(s => `
         <option value="${esc(s.id)}" class="bg-[#181818]">${esc(s.name)}</option>
       `).join("");
 
-      // Default to Server HD 1 (Real Film Embed)
+      // Default to Server HD 1 (EmbedWave Bebas Iklan)
       this.switchServer(this.streamsData.streams[0].id);
     } catch (err) {
       console.error("Stream resolution error:", err);
       this.switchServer("hls");
+    }
+  }
+
+  handleIndoSubChange(subIndex) {
+    this.selectedSubIndex = subIndex;
+    const subs = this.streamsData?.subtitles || [];
+    const chosen = subs[subIndex] || subs[0];
+    if (chosen && this.downloadSubBtn) {
+      this.downloadSubBtn.href = `${chosen.srtUrl}&download=1`;
+    }
+    const activeServerId = this.serverSelect?.value;
+    if (activeServerId === "vidlink") {
+      this.switchServer("vidlink");
+    } else if (activeServerId === "hls") {
+      this.setSubtitle(this.subtitlesSelect?.value || "id");
     }
   }
 
@@ -981,24 +1037,37 @@ class NetflixApp {
     this.videoElement.src = "";
 
     if (selected.type === "embed") {
-      // 🎬 REAL FULL MOVIE STREAM EMBED
       this.videoElement.classList.add("hidden");
       this.playerControls.classList.add("hidden");
       this.embedPlayer.classList.remove("hidden");
-      this.embedPlayer.src = selected.url;
-      this.playerLoader.classList.add("hidden");
+
+      let targetUrl = selected.url;
+      if (selected.id === "vidlink" && selected.supportsExternalSub && window.location.protocol === "https:") {
+        const subs = this.streamsData.subtitles || [];
+        const chosen = subs[this.selectedSubIndex] || subs[0];
+        if (chosen) {
+          const parsed = new URL(targetUrl);
+          parsed.searchParams.set("sub_file", `${window.location.origin}${chosen.vttUrl}`);
+          parsed.searchParams.set("sub_label", "Bahasa Indonesia");
+          targetUrl = parsed.toString();
+        }
+      }
+
+      this.embedPlayer.onload = () => this.playerLoader.classList.add("hidden");
+      this.embedPlayer.src = targetUrl;
+      setTimeout(() => this.playerLoader.classList.add("hidden"), 2500);
     } else if (selected.type === "app") {
-      // Open in Stremio Desktop
       window.location.href = selected.url;
       this.playerLoader.classList.add("hidden");
     } else if (selected.type === "hls") {
-      // Local HLS Video Player
       this.embedPlayer.classList.add("hidden");
       this.embedPlayer.src = "";
       this.videoElement.classList.remove("hidden");
       this.playerControls.classList.remove("hidden");
       this.initHlsPlayer(selected.url);
+      this.setSubtitle("id");
     }
+    if (window.lucide) lucide.createIcons();
   }
 
   initHlsPlayer(streamUrl) {
@@ -1074,14 +1143,19 @@ class NetflixApp {
     existingTracks.forEach(t => t.remove());
     if (lang === "off") return;
 
+    const subs = this.streamsData?.subtitles || [];
+    const chosenSub = subs[this.selectedSubIndex] || subs[0];
+
     const track = document.createElement("track");
     track.kind = "subtitles";
     track.label = lang === "id" ? "Bahasa Indonesia" : "English";
     track.srclang = lang;
-    track.src = `/api/subtitles/${lang}`;
+    track.src = (lang === "id" && chosenSub) ? chosenSub.vttUrl : `/api/subtitles/${lang}`;
     track.default = true;
     this.videoElement.appendChild(track);
-    this.videoElement.textTracks[0].mode = "showing";
+    if (this.videoElement.textTracks && this.videoElement.textTracks[0]) {
+      this.videoElement.textTracks[0].mode = "showing";
+    }
   }
 
   toggleFullscreen() {

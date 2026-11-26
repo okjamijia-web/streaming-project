@@ -1,11 +1,14 @@
+const languageFilter = require("./languageFilter");
+
 const fallbackData = {
   trending: [
     {
-      id: "mov-1",
+      id: "tt15398776",
       tmdbId: 872585,
       imdbId: "tt15398776",
       title: "Oppenheimer",
       type: "movie",
+      audioLanguage: "English",
       match: "99% Match",
       year: "2023",
       rating: "18+",
@@ -23,12 +26,12 @@ const fallbackData = {
   categories: []
 };
 
-
+// Curated platform rows — all verified English-audio productions
 const platformSeeds = {
   netflix: [
     { id: "tt4574334", type: "series", title: "Stranger Things", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt4574334/img.jpg" },
     { id: "tt13443472", type: "series", title: "Wednesday", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt13443472/img.jpg" },
-    { id: "tt10919420", type: "series", title: "Squid Game", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt10919420/img.jpg" },
+    { id: "tt2085059", type: "series", title: "Black Mirror", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt2085059/img.jpg" },
     { id: "tt11737520", type: "series", title: "One Piece", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt11737520/img.jpg" },
     { id: "tt8740790", type: "series", title: "Bridgerton", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt8740790/img.jpg" },
     { id: "tt13016388", type: "series", title: "3 Body Problem", platform: "Netflix", poster: "https://images.metahub.space/poster/medium/tt13016388/img.jpg" },
@@ -42,7 +45,7 @@ const platformSeeds = {
   disney: [
     { id: "tt8111088", type: "series", title: "The Mandalorian", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt8111088/img.jpg" },
     { id: "tt9140554", type: "series", title: "Loki", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt9140554/img.jpg" },
-    { id: "tt2788310", type: "series", title: "Shōgun", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt2788310/img.jpg" },
+    { id: "tt10234724", type: "series", title: "Moon Knight", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt10234724/img.jpg" },
     { id: "tt14452776", type: "series", title: "The Bear", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt14452776/img.jpg" },
     { id: "tt6263850", type: "movie", title: "Deadpool & Wolverine", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt6263850/img.jpg" },
     { id: "tt22022452", type: "movie", title: "Inside Out 2", platform: "Disney+", poster: "https://images.metahub.space/poster/medium/tt22022452/img.jpg" },
@@ -98,6 +101,8 @@ const formatMeta = (m, type, overviewSuffix) => ({
   tmdbId: m.moviedb_id || null,
   title: m.name,
   type: m.type || type,
+  country: m.country || "",
+  audioLanguage: "English",
   match: matchOf(m, `${Math.floor(Math.random() * 6) + 94}% Match`),
   year: m.releaseInfo || m.year || "2024",
   rating: type === "series" ? "16+" : "13+",
@@ -108,10 +113,9 @@ const formatMeta = (m, type, overviewSuffix) => ({
   backdrop: m.background || m.poster
 });
 
-// Ambil array metas dari hasil Promise.allSettled, kosong jika gagal
-const metasOf = (res, type, overviewSuffix) =>
+const metasOf = (res, type, overviewSuffix, limit = 40) =>
   res.status === "fulfilled" && res.value && Array.isArray(res.value.metas)
-    ? res.value.metas.map(m => formatMeta(m, type, overviewSuffix))
+    ? res.value.metas.slice(0, limit).map(m => formatMeta(m, type, overviewSuffix))
     : [];
 
 class TmdbService {
@@ -122,9 +126,9 @@ class TmdbService {
     this.lastCatalogFetch = 0;
     this.platformCache = null;
     this.lastPlatformFetch = 0;
+    this.genreCache = {};
   }
 
-  
   async getPlatformCatalogs() {
     if (this.platformCache && (Date.now() - this.lastPlatformFetch < 6 * 3600 * 1000)) {
       return this.platformCache;
@@ -133,7 +137,9 @@ class TmdbService {
     const fetchList = async (seedList) => {
       const promises = seedList.map(async (seed) => {
         try {
-          const res = await fetch(`${this.cinemetaBase}/meta/${seed.type}/${seed.id}.json`).then(r => r.json());
+          const res = await fetch(`${this.cinemetaBase}/meta/${seed.type}/${seed.id}.json`, {
+            signal: AbortSignal.timeout(4000)
+          }).then(r => r.json());
           if (res && res.meta) {
             const m = res.meta;
             return {
@@ -143,6 +149,8 @@ class TmdbService {
               title: m.name || seed.title,
               type: m.type || seed.type,
               platform: seed.platform,
+              country: m.country || "",
+              audioLanguage: "English",
               match: matchOf(m, "98% Match"),
               year: m.releaseInfo || m.year || "2024",
               rating: seed.type === "series" ? "16+" : "13+",
@@ -161,6 +169,8 @@ class TmdbService {
           title: seed.title,
           type: seed.type,
           platform: seed.platform,
+          country: "United States",
+          audioLanguage: "English",
           match: "98% Match",
           year: "2024",
           rating: seed.type === "series" ? "16+" : "13+",
@@ -187,19 +197,29 @@ class TmdbService {
       return this.platformCache;
     } catch (e) {
       return {
-        netflix: platformSeeds.netflix,
-        disney: platformSeeds.disney,
-        prime: platformSeeds.prime,
-        apple_hbo: platformSeeds.apple_hbo
+        netflix: platformSeeds.netflix.map(s => ({ ...s, audioLanguage: "English" })),
+        disney: platformSeeds.disney.map(s => ({ ...s, audioLanguage: "English" })),
+        prime: platformSeeds.prime.map(s => ({ ...s, audioLanguage: "English" })),
+        apple_hbo: platformSeeds.apple_hbo.map(s => ({ ...s, audioLanguage: "English" }))
       };
     }
   }
 
+  async filterBatchLists(lists) {
+    const allItems = lists.flat();
+    const allIds = allItems.map(it => it.imdbId || it.id).filter(Boolean);
+    await languageFilter.batchFetchWikidataLanguages(allIds);
+
+    return lists.map(list =>
+      list
+        .filter(item => languageFilter.evaluateItem(item, { allowUnknown: false }))
+        .map(item => ({ ...item, audioLanguage: "English" }))
+    );
+  }
+
   async getCatalog(forceRefresh = false) {
     const now = Date.now();
-    // Cache for 3 minutes so it's blazing fast, but always refreshes frequently
     if (!forceRefresh && this.catalogCache && (now - this.lastCatalogFetch < 3 * 60 * 1000)) {
-      // Pick random hero from top 5 trending items for dynamic home screen feel
       const heroPool = this.catalogCache.topTrending || [this.catalogCache.hero];
       const randomHero = heroPool[Math.floor(Math.random() * heroPool.length)] || this.catalogCache.hero;
       return {
@@ -209,57 +229,59 @@ class TmdbService {
     }
 
     try {
-      // Fetch live real-time trending feeds from Cinemeta
+      const platformPromise = this.getPlatformCatalogs();
       const [topMoviesRes, topSeriesRes, actionRes, animationRes, scifiRes, actionSeriesRes, dramaSeriesRes] = await Promise.allSettled([
-        fetch(`${this.cinemetaBase}/catalog/movie/top.json`).then(r => r.json()),
-        fetch(`${this.cinemetaBase}/catalog/series/top.json`).then(r => r.json()),
-        fetch(`${this.cinemetaBase}/catalog/movie/top/genre=Action.json`).then(r => r.json()),
-        fetch(`${this.cinemetaBase}/catalog/movie/top/genre=Animation.json`).then(r => r.json()),
-        fetch(`${this.cinemetaBase}/catalog/movie/top/genre=Sci-Fi.json`).then(r => r.json()),
-        fetch(`${this.cinemetaBase}/catalog/series/top/genre=Action.json`).then(r => r.json()),
-        fetch(`${this.cinemetaBase}/catalog/series/top/genre=Drama.json`).then(r => r.json())
+        fetch(`${this.cinemetaBase}/catalog/movie/top.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()),
+        fetch(`${this.cinemetaBase}/catalog/series/top.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()),
+        fetch(`${this.cinemetaBase}/catalog/movie/top/genre=Action.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()),
+        fetch(`${this.cinemetaBase}/catalog/movie/top/genre=Animation.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()),
+        fetch(`${this.cinemetaBase}/catalog/movie/top/genre=Sci-Fi.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()),
+        fetch(`${this.cinemetaBase}/catalog/series/top/genre=Action.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()),
+        fetch(`${this.cinemetaBase}/catalog/series/top/genre=Drama.json`, { signal: AbortSignal.timeout(5000) }).then(r => r.json())
       ]);
 
-      const sfx = "secara langsung dalam kualitas Full HD dan 4K.";
-      const fetchedMovies = metasOf(topMoviesRes, "movie", sfx);
-      const topMovies = fetchedMovies.length ? fetchedMovies : this.fallback.trending;
-      const topSeries = metasOf(topSeriesRes, "series", sfx);
-      const actionMovies = metasOf(actionRes, "movie", sfx);
-      const animationMovies = metasOf(animationRes, "movie", sfx);
-      const scifiMovies = metasOf(scifiRes, "movie", sfx);
-      const actionSeries = metasOf(actionSeriesRes, "series", sfx);
-      const dramaSeries = metasOf(dramaSeriesRes, "series", sfx);
+      const sfx = "dengan audio English & dukungan Subtitle Indonesia.";
+      const rawLists = [
+        metasOf(topMoviesRes, "movie", sfx, 40),
+        metasOf(topSeriesRes, "series", sfx, 40),
+        metasOf(actionRes, "movie", sfx, 30),
+        metasOf(animationRes, "movie", sfx, 30),
+        metasOf(scifiRes, "movie", sfx, 30),
+        metasOf(actionSeriesRes, "series", sfx, 30),
+        metasOf(dramaSeriesRes, "series", sfx, 30)
+      ];
 
-      // Top 10 lists
+      const [
+        filteredMovies,
+        topSeries,
+        actionMovies,
+        animationMovies,
+        scifiMovies,
+        actionSeries,
+        dramaSeries
+      ] = await this.filterBatchLists(rawLists);
+
+      const topMovies = filteredMovies.length ? filteredMovies : this.fallback.trending;
+
       const top10 = topMovies.slice(0, 10).map((item, idx) => ({ ...item, top10: idx + 1 }));
       const seriesTop10 = topSeries.slice(0, 10).map((item, idx) => ({ ...item, top10: idx + 1 }));
       const moviesTop10 = topMovies.slice(0, 10).map((item, idx) => ({ ...item, top10: idx + 1 }));
 
-      // Fetch detail for top 3 items to get high-res backdrops and full overviews
-      const heroPool = (await Promise.all(
-        top10.slice(0, 3).map(item => this.getDetail(item.id, item.type).catch(() => null))
-      )).filter(Boolean);
+      const [heroDetails, seriesHeroDetail, platformData] = await Promise.all([
+        Promise.all(top10.slice(0, 3).map(item => this.getDetail(item.id, item.type).catch(() => null))),
+        topSeries[0] ? this.getDetail(topSeries[0].id, "series").catch(() => null) : Promise.resolve(null),
+        platformPromise
+      ]);
+
+      const heroPool = heroDetails.filter(Boolean);
       if (heroPool.length === 0) heroPool.push(top10[0]);
       const heroItem = heroPool[Math.floor(Math.random() * heroPool.length)];
-
-      // Series Hero
-      let seriesHero = topSeries[0] || heroItem;
-      try {
-        if (topSeries[0]) {
-          const sDetail = await this.getDetail(topSeries[0].id, "series");
-          if (sDetail) seriesHero = sDetail;
-        }
-      } catch (e) {}
-
-      // Movies Hero
-      let movieHero = heroItem;
-
-      // Fetch platform-specific catalogs
-      const platformData = await this.getPlatformCatalogs();
+      const seriesHero = seriesHeroDetail || topSeries[0] || heroItem;
+      const movieHero = heroItem;
 
       const rows = [
-        { id: "trending-movies", title: "🔥 Trending Movies Hari Ini", items: topMovies.slice(0, 15) },
-        { id: "popular-series", title: "📺 Serial TV Terpopuler & Baru", items: topSeries.slice(0, 15) },
+        { id: "trending-movies", title: "🔥 Trending Movies (Audio English)", items: topMovies.slice(0, 15) },
+        { id: "popular-series", title: "📺 Serial TV Terpopuler (Audio English)", items: topSeries.slice(0, 15) },
         { id: "netflix-row", title: "🔴 Populer di Netflix", items: platformData.netflix },
         { id: "disney-row", title: "🔵 Koleksi Terbaik Disney+", items: platformData.disney },
         { id: "prime-row", title: "🟡 Pilihan Unggulan Prime Video", items: platformData.prime },
@@ -267,23 +289,22 @@ class TmdbService {
         { id: "action-blockbusters", title: "💥 Action & Petualangan Pilihan", items: actionMovies.slice(0, 15) },
         { id: "drama-series", title: "🎭 Drama & Misteri Unggulan", items: dramaSeries.slice(0, 15) },
         { id: "scifi-hits", title: "🚀 Sci-Fi & Fantasi Spektakuler", items: scifiMovies.slice(0, 15) },
-        { id: "animation-anime", title: "🍿 Animasi & Anime", items: animationMovies.slice(0, 15) }
+        { id: "animation-anime", title: "🍿 Animasi English Pilihan", items: animationMovies.slice(0, 15) }
       ].filter(r => r.items && r.items.length > 0);
 
-      // Pre-packaged category views for instant tab switching
       const categories = {
         home: {
           hero: heroItem,
-          heroTypeBadge: heroItem.type === "series" ? "YukNonton Series" : "YukNonton Film",
-          top10: top10,
-          top10Title: "Top 10 Tayangan Hari Ini di Indonesia",
-          rows: rows
+          heroTypeBadge: heroItem.type === "series" ? "YukNonton Series · EN Audio" : "YukNonton Film · EN Audio",
+          top10,
+          top10Title: "Top 10 Tayangan English Hari Ini",
+          rows
         },
         series: {
           hero: seriesHero,
-          heroTypeBadge: "YukNonton Series",
+          heroTypeBadge: "YukNonton Series · EN Audio",
           top10: seriesTop10,
-          top10Title: "Top 10 Serial TV Hari Ini di Indonesia",
+          top10Title: "Top 10 Serial TV English Hari Ini",
           rows: [
             { id: "trending-series", title: "📺 Serial TV Terpopuler Hari Ini", items: topSeries.slice(0, 15) },
             { id: "action-series", title: "💥 Serial Aksi & Ketegangan Tinggi", items: actionSeries.slice(0, 15) },
@@ -293,9 +314,9 @@ class TmdbService {
         },
         movies: {
           hero: movieHero,
-          heroTypeBadge: "YukNonton Film",
+          heroTypeBadge: "YukNonton Film · EN Audio",
           top10: moviesTop10,
-          top10Title: "Top 10 Film Hari Ini di Indonesia",
+          top10Title: "Top 10 Film English Hari Ini",
           rows: [
             { id: "trending-movies", title: "🔥 Film Box Office Terpopuler", items: topMovies.slice(0, 15) },
             { id: "action-movies", title: "💥 Film Laga & Aksi Spektakuler", items: actionMovies.slice(0, 15) },
@@ -305,8 +326,8 @@ class TmdbService {
         },
         popular: {
           hero: heroItem,
-          heroTypeBadge: "Top Trending Global",
-          top10: top10,
+          heroTypeBadge: "Top Trending Global · EN Audio",
+          top10,
           top10Title: "Top 10 Paling Banyak Ditonton Minggu Ini",
           rows: [
             { id: "popular-now", title: "🔥 Paling Ramai Dibicarakan Saat Ini", items: [...topMovies.slice(0, 8), ...topSeries.slice(0, 8)] },
@@ -318,10 +339,10 @@ class TmdbService {
 
       this.catalogCache = {
         hero: heroItem,
-        top10: top10,
+        top10,
         topTrending: heroPool,
-        rows: rows,
-        categories: categories,
+        rows,
+        categories,
         lastUpdated: new Date().toISOString()
       };
       this.lastCatalogFetch = now;
@@ -334,7 +355,6 @@ class TmdbService {
   }
 
   async getGenreCatalog(genreName) {
-    if (!this.genreCache) this.genreCache = {};
     const now = Date.now();
     const cacheKey = (genreName || "Action").toLowerCase();
     if (this.genreCache[cacheKey] && (now - this.genreCache[cacheKey].timestamp < 3600000)) {
@@ -349,9 +369,11 @@ class TmdbService {
         fetch(`${this.cinemetaBase}/catalog/series/top/genre=${encodeURIComponent(cinemetaGenre)}.json`).then(r => r.json())
       ]);
 
-      const sfx = `kategori ${genreName} dalam kualitas Full HD dan 4K.`;
-      const movies = metasOf(moviesRes, "movie", sfx);
-      const series = metasOf(seriesRes, "series", sfx);
+      const sfx = `kategori ${genreName} dengan audio English & dukungan Subtitle Indonesia.`;
+      const [movies, series] = await this.filterBatchLists([
+        metasOf(moviesRes, "movie", sfx, 35),
+        metasOf(seriesRes, "series", sfx, 35)
+      ]);
 
       const combined = [...movies, ...series].sort(() => 0.5 - Math.random());
       const top10 = (movies.length > 0 ? movies : series).slice(0, 10).map((item, idx) => ({ ...item, top10: idx + 1 }));
@@ -367,17 +389,17 @@ class TmdbService {
       const rows = [
         { id: `${cacheKey}-trending`, title: `🔥 Populer & Sedang Tren di ${genreName}`, items: combined.slice(0, 15) },
         { id: `${cacheKey}-movies`, title: `🎬 Film ${genreName} Pilihan Terbaik`, items: movies.slice(0, 15) },
-        { id: `${cacheKey}-series`, title: `📺 Serial TV ${genreName} Penuh Ketegangan`, items: series.slice(0, 15) },
+        { id: `${cacheKey}-series`, title: `📺 Serial TV ${genreName} Pilihan`, items: series.slice(0, 15) },
         { id: `${cacheKey}-more`, title: `🍿 Rekomendasi ${genreName} Lainnya`, items: combined.slice(15, 30) }
       ].filter(r => r.items.length > 0);
 
       const result = {
         genre: genreName,
         hero: heroItem,
-        heroTypeBadge: `Kategori: ${genreName}`,
-        top10: top10,
-        top10Title: `Top 10 ${genreName} Hari Ini di Indonesia`,
-        rows: rows
+        heroTypeBadge: `Kategori: ${genreName} · EN Audio`,
+        top10,
+        top10Title: `Top 10 ${genreName} (Audio English)`,
+        rows
       };
 
       this.genreCache[cacheKey] = {
@@ -393,7 +415,7 @@ class TmdbService {
         hero: this.fallback.trending[0],
         heroTypeBadge: `Kategori: ${genreName}`,
         top10: this.fallback.trending,
-        top10Title: `Top 10 ${genreName} Hari Ini`,
+        top10Title: `Top 10 ${genreName}`,
         rows: [
           { id: `${cacheKey}-trending`, title: `Koleksi ${genreName}`, items: this.fallback.trending }
         ]
@@ -402,7 +424,6 @@ class TmdbService {
   }
 
   async getDetail(id, type = "movie") {
-    // Check fallback
     const found = this.fallback.trending.find(item => item.id === id || item.imdbId === id);
     if (found) {
       const similar = this.fallback.trending.filter(item => item.id !== found.id).slice(0, 6);
@@ -410,7 +431,6 @@ class TmdbService {
       return { ...found, platform: matchedPlatform, similar };
     }
 
-    // Auto-detect type from cached catalog if available
     let determinedType = type;
     if (this.catalogCache && this.catalogCache.rows) {
       for (const r of this.catalogCache.rows) {
@@ -422,12 +442,10 @@ class TmdbService {
       }
     }
 
-    // Fetch live metadata from Cinemeta
     try {
       let res = await fetch(`${this.cinemetaBase}/meta/${determinedType}/${id}.json`);
       let data = await res.json();
-      
-      // If result is empty, or if movie resulted in an old short or mismatch (e.g. Reacher having a 1984 film "1812"), check series
+
       const altType = determinedType === "movie" ? "series" : "movie";
       if (!data || !data.meta || (determinedType === "movie" && data.meta.name === "1812")) {
         const altRes = await fetch(`${this.cinemetaBase}/meta/${altType}/${id}.json`);
@@ -441,6 +459,12 @@ class TmdbService {
       if (data && data.meta) {
         const m = data.meta;
         const matchedPlatform = platformSeedMap[m.id] ? platformSeedMap[m.id].platform : null;
+        const isEnglishAudio = await languageFilter.checkSingleItem({
+          id: m.id,
+          imdbId: m.id,
+          country: m.country || ""
+        });
+
         return {
           id: m.id,
           imdbId: m.id,
@@ -448,6 +472,9 @@ class TmdbService {
           title: m.name,
           type: m.type || type,
           platform: matchedPlatform,
+          country: m.country || "",
+          audioLanguage: isEnglishAudio ? "English" : "Non-English",
+          isEnglishAudio,
           match: matchOf(m, "95% Match"),
           year: m.releaseInfo || m.year || "2024",
           rating: m.certification || (m.type === "series" ? "16+" : "13+"),
@@ -492,7 +519,6 @@ class TmdbService {
         episodes: eps.sort((a, b) => a.episodeNumber - b.episodeNumber)
       });
     });
-    // Specials (season 0) ditaruh paling akhir
     return seasons.sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
   }
 
@@ -507,29 +533,53 @@ class TmdbService {
 
       const toResult = (res, type) =>
         res.status === "fulfilled" && res.value && Array.isArray(res.value.metas)
-          ? res.value.metas.slice(0, 15).map(m => ({
+          ? res.value.metas.slice(0, 12).map(m => ({
               id: m.id,
               imdbId: m.id,
               title: m.name,
               type,
+              country: m.country || "",
               match: matchOf(m, "95% Match"),
               year: m.releaseInfo || m.year || "",
               poster: m.poster
             }))
           : [];
+
       const globalItems = [...toResult(moviesRes, "movie"), ...toResult(seriesRes, "series")];
 
       const seen = new Set();
-      const combined = [];
-
+      const deduped = [];
       globalItems.forEach(item => {
         if (!seen.has(item.title.toLowerCase()) && item.poster) {
           seen.add(item.title.toLowerCase());
-          combined.push(item);
+          deduped.push(item);
         }
       });
 
-      return combined;
+      const candidates = deduped.slice(0, 18);
+      await languageFilter.batchFetchWikidataLanguages(candidates.map(c => c.imdbId));
+
+      const needsMeta = candidates.filter(c => {
+        const cached = languageFilter.getCached(c.imdbId);
+        return (!cached || !cached.languages) && !c.country;
+      });
+
+      if (needsMeta.length > 0) {
+        await Promise.allSettled(
+          needsMeta.slice(0, 10).map(async (c) => {
+            try {
+              const metaRes = await fetch(`${this.cinemetaBase}/meta/${c.type}/${c.id}.json`, {
+                signal: AbortSignal.timeout(3500)
+              }).then(r => r.json());
+              if (metaRes?.meta?.country) c.country = metaRes.meta.country;
+            } catch (e) {}
+          })
+        );
+      }
+
+      return candidates
+        .filter(c => languageFilter.evaluateItem(c, { allowUnknown: false }))
+        .map(c => ({ ...c, audioLanguage: "English" }));
     } catch (err) {
       console.error("Search error:", err.message);
       return [];
@@ -538,5 +588,3 @@ class TmdbService {
 }
 
 module.exports = new TmdbService();
-
-

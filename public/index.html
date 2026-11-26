@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="YukNonton" />
   <meta name="theme-color" content="#141414" />
   <meta name="format-detection" content="telephone=no" />
-  <title>YukNonton - Nonton Film & Serial TV Streaming Sub Indo</title>
+  <title>YukNonton - Streaming Film & Serial Audio English Sub Indo Bebas Iklan</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23E50914'><polygon points='5 3 19 12 5 21 5 3'/></svg>" />
   
   <!-- Tailwind CSS -->
@@ -267,12 +267,14 @@
       <div class="p-4 sm:p-6 md:p-10 overflow-y-auto flex-1 touch-scroll overscroll-contain">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
           <div class="md:col-span-2 space-y-3">
-            <div class="flex items-center space-x-3 text-sm">
+            <div class="flex flex-wrap items-center gap-2 text-sm">
               <span id="modalMatch" class="text-green-400 font-bold"></span>
               <span id="modalYear" class="text-gray-300"></span>
               <span id="modalRating" class="border border-gray-500 px-1 text-xs rounded text-gray-300"></span>
               <span id="modalDuration" class="text-gray-300"></span>
               <span id="modalQuality" class="border border-gray-500 px-1 text-[10px] rounded text-gray-400 font-semibold"></span>
+              <span id="modalAudioBadge" class="bg-blue-600/20 border border-blue-400/50 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded uppercase">EN Audio</span>
+              <span id="modalSubBadge" class="bg-emerald-600/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded uppercase">Sub Indo</span>
               <span id="modalPlatform" class="hidden text-[10px] font-bold px-2 py-0.5 rounded tracking-wide uppercase"></span>
             </div>
             <p id="modalOverview" class="text-sm md:text-base text-gray-300 leading-relaxed"></p>
@@ -312,22 +314,33 @@
   <!-- ================= NETFLIX VIDEO PLAYER OVERLAY ================= -->
   <div id="videoPlayerOverlay" class="fixed inset-0 z-50 bg-black hidden flex flex-col justify-between">
     
-    <!-- Top Bar (Back button + Title + Server Switcher) -->
-    <div class="player-header p-3 md:p-5 flex items-center justify-between bg-gradient-to-b from-black/95 to-transparent z-50">
+    <!-- Top Bar (Back button + Title + Subtitle & Server Switcher) -->
+    <div class="player-header p-3 md:p-5 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-black/95 to-transparent z-50">
       <div class="flex items-center space-x-2.5 md:space-x-4 min-w-0 flex-1 mr-2">
         <button id="playerBackBtn" class="p-2 -ml-1 rounded-full hover:bg-white/20 active:bg-white/30 transition cursor-pointer flex-shrink-0" aria-label="Kembali">
           <i data-lucide="arrow-left" class="w-5 h-5 md:w-6 md:h-6 text-white"></i>
         </button>
         <div class="min-w-0 flex-1">
-          <h3 id="playerTitle" class="text-sm md:text-lg font-bold tracking-wide truncate"></h3>
-          <span id="currentServerLabel" class="text-[11px] md:text-xs text-green-400 font-medium block truncate">Server HD 1 (Ultra HD Bebas Iklan)</span>
+          <div class="flex items-center space-x-2">
+            <h3 id="playerTitle" class="text-sm md:text-lg font-bold tracking-wide truncate"></h3>
+            <span id="playerAudioBadge" class="hidden sm:inline-block bg-blue-600/25 border border-blue-400/50 text-blue-300 text-[10px] font-bold px-1.5 py-0.5 rounded uppercase flex-shrink-0">EN Audio</span>
+            <span id="playerSubBadge" class="hidden sm:inline-block bg-emerald-600/25 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold px-1.5 py-0.5 rounded uppercase flex-shrink-0">Sub Indo</span>
+          </div>
+          <span id="currentServerLabel" class="text-[11px] md:text-xs text-green-400 font-medium block truncate">Server HD 1 · EmbedWave Multi HD (Bebas Iklan)</span>
         </div>
       </div>
 
-      <!-- Server Switcher Dropdown -->
-      <div class="flex items-center space-x-1.5 flex-shrink-0">
-        <span class="text-xs text-gray-400 hidden sm:inline">Pilih Sumber:</span>
-        <select id="serverSelect" class="bg-[#181818] border border-gray-600 text-xs px-2.5 py-1.5 rounded-lg text-white focus:outline-none focus:border-netflixRed cursor-pointer shadow max-w-[130px] sm:max-w-none truncate">
+      <!-- Subtitle Indo & Server Switcher -->
+      <div class="flex items-center space-x-2 flex-shrink-0">
+        <div id="indoSubWrapper" class="hidden flex items-center space-x-1 bg-[#181818] border border-emerald-500/40 rounded-lg px-2 py-1">
+          <i data-lucide="captions" class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0"></i>
+          <select id="indoSubSelect" class="bg-transparent text-xs text-emerald-300 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-[160px] truncate" title="Pilih Track Subtitle Indonesia (OpenSubtitles v3)">
+          </select>
+          <a id="downloadSubBtn" href="#" target="_blank" rel="noopener" class="text-[10px] bg-emerald-600/30 hover:bg-emerald-600/60 text-emerald-200 px-1.5 py-0.5 rounded font-semibold transition" title="Unduh file .SRT Bahasa Indonesia">SRT</a>
+        </div>
+
+        <span class="text-xs text-gray-400 hidden md:inline">Sumber:</span>
+        <select id="serverSelect" class="bg-[#181818] border border-gray-600 text-xs px-2.5 py-1.5 rounded-lg text-white focus:outline-none focus:border-netflixRed cursor-pointer shadow max-w-[140px] sm:max-w-none truncate">
           <!-- Dynamic servers populated here -->
         </select>
       </div>
