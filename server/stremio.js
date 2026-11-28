@@ -174,6 +174,7 @@ class StremioService {
           id: "embedwave",
           name: "Server HD 1 · EmbedWave Multi HD (Bebas Iklan)",
           type: "embed",
+          sandbox: true,
           url: embedwaveNxshaUrl,
           description: "Tanpa Pop-up & Iklan · Audio English & Multi-Subtitle"
         },
@@ -181,6 +182,7 @@ class StremioService {
           id: "embedwave-cinesrc",
           name: "Server HD 2 · EmbedWave Cinesrc (Bebas Iklan)",
           type: "embed",
+          sandbox: false,
           url: embedwaveCinesrcUrl,
           description: "Server Alternatif Zero-Ads · Dukungan Subtitle Indonesia"
         },
@@ -188,6 +190,7 @@ class StremioService {
           id: "embedwave-videasy",
           name: "Server HD 3 · EmbedWave 4K (Bebas Iklan)",
           type: "embed",
+          sandbox: false,
           url: embedwaveVideasyUrl,
           description: "Mirror 4K Jernih Tanpa Redirect Iklan"
         },
@@ -197,6 +200,7 @@ class StremioService {
             ? "Server HD 4 · VidLink Full HD (+ Auto Sub Indo)"
             : "Server HD 4 · VidLink Full HD",
           type: "embed",
+          sandbox: false,
           url: vidlinkBase,
           supportsExternalSub: vidlinkBase.startsWith("https://vidlink.pro"),
           description: "Player Full HD dengan Injeksi Subtitle Indonesia (HTTPS)"

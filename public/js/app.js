@@ -103,7 +103,13 @@ class NetflixApp {
     this.indoSubWrapper = document.getElementById("indoSubWrapper");
     this.indoSubSelect = document.getElementById("indoSubSelect");
     this.downloadSubBtn = document.getElementById("downloadSubBtn");
+    this.sandboxToggleBtn = document.getElementById("sandboxToggleBtn");
+    this.sandboxToggleLabel = document.getElementById("sandboxToggleLabel");
+    this.stremioAppNotice = document.getElementById("stremioAppNotice");
+    this.stremioLaunchLink = document.getElementById("stremioLaunchLink");
     this.selectedSubIndex = 0;
+    this.currentSandboxEnabled = true;
+    this.currentEmbedUrl = "";
     this.currentServerLabel = document.getElementById("currentServerLabel");
     this.serverSelect = document.getElementById("serverSelect");
     this.playerBackBtn = document.getElementById("playerBackBtn");
@@ -296,6 +302,9 @@ class NetflixApp {
     this.serverSelect.addEventListener("change", (e) => this.switchServer(e.target.value));
     if (this.indoSubSelect) {
       this.indoSubSelect.addEventListener("change", (e) => this.handleIndoSubChange(parseInt(e.target.value) || 0));
+    }
+    if (this.sandboxToggleBtn) {
+      this.sandboxToggleBtn.addEventListener("click", () => this.toggleSandbox());
     }
 
     this.playPauseBtn.addEventListener("click", () => this.togglePlayPause());
@@ -1023,6 +1032,55 @@ class NetflixApp {
     }
   }
 
+  updateSandboxToggleUI() {
+    if (!this.sandboxToggleBtn || !this.sandboxToggleLabel) return;
+    const on = Boolean(this.currentSandboxEnabled);
+    this.sandboxToggleLabel.textContent = on ? "Sandbox: ON" : "Sandbox: OFF";
+    const icon = this.sandboxToggleBtn.querySelector("i");
+    if (icon) {
+      icon.setAttribute("data-lucide", on ? "shield-check" : "shield-off");
+    }
+    if (on) {
+      this.sandboxToggleBtn.className = "flex items-center space-x-1 bg-[#181818] border border-emerald-500/40 text-emerald-300 hover:bg-white/10 text-[11px] font-semibold px-2 py-1.5 rounded-lg transition cursor-pointer";
+    } else {
+      this.sandboxToggleBtn.className = "flex items-center space-x-1 bg-[#181818] border border-amber-500/50 text-amber-300 hover:bg-white/10 text-[11px] font-semibold px-2 py-1.5 rounded-lg transition cursor-pointer";
+    }
+    if (window.lucide) lucide.createIcons();
+  }
+
+  mountEmbedIframe(url, useSandbox) {
+    this.currentEmbedUrl = url;
+    this.currentSandboxEnabled = Boolean(useSandbox);
+    this.playerLoader.classList.remove("hidden");
+
+    // Recreate iframe so iOS Safari/Brave reliably applies or removes sandbox attribute
+    const freshIframe = document.createElement("iframe");
+    freshIframe.id = "embedPlayer";
+    freshIframe.className = "w-full h-full border-0";
+    freshIframe.setAttribute("allowfullscreen", "");
+    freshIframe.setAttribute("allow", "autoplay; encrypted-media; fullscreen; picture-in-picture");
+    freshIframe.setAttribute("referrerpolicy", "no-referrer");
+    if (this.currentSandboxEnabled) {
+      freshIframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-presentation allow-modals");
+    }
+
+    freshIframe.onload = () => this.playerLoader.classList.add("hidden");
+    this.embedPlayer.replaceWith(freshIframe);
+    this.embedPlayer = freshIframe;
+    this.embedPlayer.src = url;
+
+    if (this.sandboxToggleBtn) {
+      this.sandboxToggleBtn.classList.remove("hidden");
+      this.updateSandboxToggleUI();
+    }
+    setTimeout(() => this.playerLoader.classList.add("hidden"), 2500);
+  }
+
+  toggleSandbox() {
+    if (!this.currentEmbedUrl) return;
+    this.mountEmbedIframe(this.currentEmbedUrl, !this.currentSandboxEnabled);
+  }
+
   switchServer(serverId) {
     if (!this.streamsData) return;
     const selected = this.streamsData.streams.find(s => s.id === serverId) || this.streamsData.streams[0];
@@ -1035,11 +1093,11 @@ class NetflixApp {
     }
     this.videoElement.pause();
     this.videoElement.src = "";
+    if (this.stremioAppNotice) this.stremioAppNotice.classList.add("hidden");
 
     if (selected.type === "embed") {
       this.videoElement.classList.add("hidden");
       this.playerControls.classList.add("hidden");
-      this.embedPlayer.classList.remove("hidden");
 
       let targetUrl = selected.url;
       if (selected.id === "vidlink" && selected.supportsExternalSub && window.location.protocol === "https:") {
@@ -1053,15 +1111,24 @@ class NetflixApp {
         }
       }
 
-      this.embedPlayer.onload = () => this.playerLoader.classList.add("hidden");
-      this.embedPlayer.src = targetUrl;
-      setTimeout(() => this.playerLoader.classList.add("hidden"), 2500);
+      const defaultSandbox = selected.sandbox !== undefined ? Boolean(selected.sandbox) : false;
+      this.mountEmbedIframe(targetUrl, defaultSandbox);
     } else if (selected.type === "app") {
-      window.location.href = selected.url;
+      this.embedPlayer.classList.add("hidden");
+      this.embedPlayer.src = "";
+      this.videoElement.classList.add("hidden");
+      this.playerControls.classList.add("hidden");
+      if (this.sandboxToggleBtn) this.sandboxToggleBtn.classList.add("hidden");
+      this.currentEmbedUrl = "";
+      if (this.stremioLaunchLink) this.stremioLaunchLink.href = selected.url;
+      if (this.stremioAppNotice) this.stremioAppNotice.classList.remove("hidden");
       this.playerLoader.classList.add("hidden");
+      window.location.href = selected.url;
     } else if (selected.type === "hls") {
       this.embedPlayer.classList.add("hidden");
       this.embedPlayer.src = "";
+      if (this.sandboxToggleBtn) this.sandboxToggleBtn.classList.add("hidden");
+      this.currentEmbedUrl = "";
       this.videoElement.classList.remove("hidden");
       this.playerControls.classList.remove("hidden");
       this.initHlsPlayer(selected.url);
@@ -1176,6 +1243,9 @@ class NetflixApp {
     this.embedPlayer.src = "";
     this.embedPlayer.classList.add("hidden");
     this.videoElement.classList.add("hidden");
+    if (this.sandboxToggleBtn) this.sandboxToggleBtn.classList.add("hidden");
+    if (this.stremioAppNotice) this.stremioAppNotice.classList.add("hidden");
+    this.currentEmbedUrl = "";
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
